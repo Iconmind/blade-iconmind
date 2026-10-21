@@ -1,0 +1,41 @@
+name: Sync from Iconmind/iconmind
+
+# This repository is packages/blade of Iconmind/iconmind, copied here because Packagist
+# reads a package from the root of a repository. Each run copies the folder once IconMind
+# has released a version this repository has not tagged yet, and tags it: the tag is the
+# version `composer require iconmind/blade-iconmind` installs. Change the package there,
+# not here.
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Copy the latest release
+        run: |
+          git clone -q --depth 1 https://github.com/Iconmind/iconmind.git "$RUNNER_TEMP/iconmind"
+          VERSION=$(node -p "require('$RUNNER_TEMP/iconmind/packages/icons/package.json').version")
+          if git rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null; then
+            echo "v$VERSION is already here"
+            exit 0
+          fi
+          find . -mindepth 1 -maxdepth 1 ! -name .git ! -name .github -exec rm -rf {} +
+          cp -R "$RUNNER_TEMP/iconmind/packages/blade/." .
+          cp "$RUNNER_TEMP/iconmind/LICENSE" LICENSE
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Release v$VERSION" \
+            -m "packages/blade from Iconmind/iconmind@$(git -C "$RUNNER_TEMP/iconmind" rev-parse --short HEAD)" || true
+          git tag "v$VERSION"
+          git push origin HEAD:main "v$VERSION"
